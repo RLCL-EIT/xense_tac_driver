@@ -8,17 +8,11 @@
 #include <stdexcept>
 #include <string>
 
-#include <geometry_msgs/msg/wrench_stamped.hpp>
-#include <rclcpp/rclcpp.hpp>
-#include <sensor_msgs/msg/image.hpp>
-#include <xensesdk.hpp>
+#include "messages.hpp"
 
 namespace
 {
-using Image = sensor_msgs::msg::Image;
-using Wrench = geometry_msgs::msg::WrenchStamped;
-constexpr unsigned width = 400, height = 700;
-constexpr unsigned frame_bytes = width * height * 3;
+using namespace xense_driver;
 
 Image read_reference(const std::string & path)
 {
@@ -32,40 +26,6 @@ Image read_reference(const std::string & path)
   return reference;
 }
 
-Image field(const XenseValueView & value)
-{
-  Image image;
-  image.height = 35;
-  image.width = 20;
-  image.encoding = "32FC3";
-  image.step = image.width * 3 * sizeof(float);
-  if (value.ndim != 3 || value.shape[0] != image.height ||
-      value.shape[1] != image.width || value.shape[2] != 3 ||
-      value.len != image.height * image.step) {
-    throw std::runtime_error("expected a 35 x 20 x 3 force field");
-  }
-  image.data.resize(value.len);
-  std::memcpy(image.data.data(), xensesdk::tensor_f32_data(value), value.len);
-  return image;
-}
-
-Wrench resultant(const XenseValueView & value)
-{
-  if (value.len != 6 * sizeof(float)) {
-    throw std::runtime_error("expected six ForceResultant values");
-  }
-  // Provisional replay ordering. Physical units and axes need hardware validation.
-  const auto * data = xensesdk::tensor_f32_data(value);
-  Wrench msg;
-  msg.wrench.force.x = data[0];
-  msg.wrench.force.y = data[1];
-  msg.wrench.force.z = data[2];
-  msg.wrench.torque.x = data[3];
-  msg.wrench.torque.y = data[4];
-  msg.wrench.torque.z = data[5];
-  return msg;
-}
-
 void replay(rclcpp::Node & node)
 {
   const auto frames = node.declare_parameter<std::string>("frames", "");
@@ -75,13 +35,7 @@ void replay(rclcpp::Node & node)
   if (!std::isfinite(hz) || hz <= 0 || hz > 1e9) {
     throw std::runtime_error("rate_hz must specify a positive, finite replay rate");
   }
-  Image image;
-  image.header.frame_id = node.declare_parameter<std::string>("frame_id", "xense");
-  image.width = width;
-  image.height = height;
-  image.encoding = "bgr8";
-  image.step = width * 3;
-  image.data.resize(frame_bytes);
+  auto image = rectify_image(node);
 
   std::ifstream input(frames, std::ios::binary);
   if (!input || !std::filesystem::is_regular_file(runtime)) {
@@ -97,10 +51,7 @@ void replay(rclcpp::Node & node)
   if (verify) {
     qos.reliable().transient_local();
   }
-  auto rectify_pub = node.create_publisher<Image>("rectify", qos);
-  auto force_pub = node.create_publisher<Image>("force", qos);
-  auto norm_pub = node.create_publisher<Image>("force_norm", qos);
-  auto wrench_pub = node.create_publisher<Wrench>("force_resultant", qos);
+  Publishers publishers(node, qos);
 
   auto solver = xensesdk::Solver::create(runtime);
   if (!reference.empty()) {
@@ -112,9 +63,7 @@ void replay(rclcpp::Node & node)
   // For finite replay, DDS discovery can otherwise consume the first frames.
   if (verify) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
-    while (rclcpp::ok() && (!rectify_pub->get_subscription_count() ||
-        !force_pub->get_subscription_count() || !norm_pub->get_subscription_count() ||
-        !wrench_pub->get_subscription_count())) {
+    while (rclcpp::ok() && !publishers.connected()) {
       if (std::chrono::steady_clock::now() >= deadline) {
         throw std::runtime_error("timed out waiting for all four subscribers");
       }
@@ -130,14 +79,7 @@ void replay(rclcpp::Node & node)
     auto outputs = solver.selectSensorInfo(
       {"Force", "ForceNorm", "ForceResultant"}, XenseSolverInput_Rectify,
       xensesdk::image_view(image.data.data(), width, height));
-    auto force = field(outputs.get("Force"));
-    auto norm = field(outputs.get("ForceNorm"));
-    auto wrench = resultant(outputs.get("ForceResultant"));
-    force.header = norm.header = wrench.header = image.header;
-    rectify_pub->publish(image);
-    force_pub->publish(force);
-    norm_pub->publish(norm);
-    wrench_pub->publish(wrench);
+    publishers.publish(image, outputs);
     rate.sleep();
   }
 }

@@ -1,8 +1,8 @@
 # xense_tac_driver
 
-Replay two recorded Xense fingertips with the C++17 Solver and ROS 2 Humble.
-Each process reads one recording, runs inference on every frame and exits at EOF.
-This milestone covers offline data only. Use an isolated ROS domain for replay.
+Acquire live Xense tactile data or replay two recordings with C++17 and ROS 2 Humble.
+Live capture uses the SDK's built-in Sensor inference. Replay uses its offline Solver.
+Use separate ROS domains for live capture and replay because they share topic names.
 
 ## Build on Linux x86-64
 
@@ -25,9 +25,56 @@ export XENSESDK_INFER_DEVICE=cpu
 
 Use `gpu` with a Vulkan-capable driver. Check the SDK session log for the selected device.
 
+## Live capture
+
+Connect both devices with permission to access their USB and V4L2 interfaces.
+In a container, preserve the capture device numbers and expose the corresponding
+USB devices and read-only host udev records for both video interfaces per sensor.
+Without udev capture capabilities the SDK can select a metadata interface.
+Set XENSE_LEFT_SERIAL and XENSE_RIGHT_SERIAL locally to distinct device serials.
+Keep both fingertips unloaded through startup. Each launch takes a fresh
+session reference. Passing calibrate:=true confirms the unloaded condition.
+The driver does not export the reference or auto-restart on failure.
+
+```bash
+export XENSESDK_INFER_DEVICE=gpu
+ros2 launch xense_tac_driver live.launch.py \
+  left_serial:="${XENSE_LEFT_SERIAL:?}" right_serial:="${XENSE_RIGHT_SERIAL:?}" \
+  calibrate:=true
+```
+
+One process runs per side. When either exits, the launch stops the pair.
+Each SDK call fetches the image, timestamp and three force outputs together.
+The node suppresses consecutive byte-identical Rectify images after inference.
+For the tested 30 Hz cameras, roughly 60 SDK reads/s yield 30 publications/s.
+Each quartet carries one SDK Unix timestamp. Different sides have independent
+clocks for sampling and are not hardware-synchronized. A stream of identical
+images produces no new messages. Consumers should monitor data age.
+
+Run `python3 test/check_live.py` in a second shell with the same ROS environment
+to check a common 20-second window on both 30 Hz devices. This requires NumPy
+and rclpy. The reported age includes delivery to the Python subscriber and
+assumes a common system clock. Stop the launch with Ctrl+C.
+
+### Local transport for the hardware check
+
+On this setup, default localhost transport dropped some 840 kB images.
+For a same-host Fast DDS check, use the following environment in **both**
+shells before starting the launch and subscriber. Run from the repo root.
+The test used one isolated container with 512 MiB of shared memory.
+
+```bash
+export ROS_LOCALHOST_ONLY=0
+export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/test/local_shm.xml"
+```
+
+This optional profile uses shared memory exclusively. It requires a common
+IPC namespace and prevents communication with remote ROS participants.
+Use a fresh shell for distributed deployments.
+
 ## Dual replay
 
-Provide headerless contiguous BGR8 recordings (700 rows × 400 columns,
+Each replay process exits at EOF. Provide headerless contiguous BGR8 recordings (700 rows × 400 columns,
 840000 bytes per frame) and a matching Solver runtime for each side.
 A reference is one separate BGR8 frame for in-memory calibration.
 Omit its argument when the runtime already includes the reference.
@@ -45,8 +92,10 @@ ros2 launch xense_tac_driver replay.launch.py \
 For a C-contiguous uint8 NumPy recording shaped (N, 700, 400, 3),
 use `np.load('left.npy', mmap_mode='r').tofile('left.bgr')` and repeat for right.
 
+## Published topics
+
 Each side publishes under `/xense/left` or `/xense/right` using SensorDataQoS.
-One ROS replay timestamp taken before inference identifies the four messages
+In replay, one ROS timestamp taken before inference identifies the four messages
 from a single input. It carries no original capture time. The two sides run independently.
 
 | Topic suffix | ROS 2 message | Layout |
@@ -60,7 +109,7 @@ Frame IDs are xense_left_link and xense_right_link. No TF is broadcast.
 The six-component mapping is provisional. Units, axes and reference points
 require hardware validation before physical interpretation or control.
 
-## Verify against independent SDK results
+## Verify replay against independent SDK results
 
 In a second shell with the same ROS environment, start
 `python3 test/check_replay.py /absolute/path/to/data --timeout 60` before launching.

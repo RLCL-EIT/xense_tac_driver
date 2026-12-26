@@ -2,7 +2,7 @@
 <package format="3">
   <name>xense_tac_driver</name>
   <version>0.1.0</version>
-  <description>Offline replay of Xense tactile images and inferred force fields.</description>
+  <description>Live acquisition and offline replay of Xense tactile images and force fields.</description>
   <maintainer email="RLCL-EIT@users.noreply.github.com">RLCL-EIT</maintainer>
   <license>TODO</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
