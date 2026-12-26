@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(check_xense LANGUAGES CXX)
+find_package(xense_tac_driver CONFIG REQUIRED)
+add_executable(check_client check_client.cpp)
+target_link_libraries(check_client PRIVATE xense_tac_driver::driver)

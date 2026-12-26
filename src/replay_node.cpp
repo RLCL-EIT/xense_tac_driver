@@ -9,10 +9,11 @@
 #include <string>
 
 #include "messages.hpp"
+#include "outputs.hpp"
 
 namespace
 {
-using namespace xense_driver;
+using namespace xense_tac_driver;
 
 Image read_reference(const std::string & path)
 {
@@ -70,6 +71,7 @@ void replay(rclcpp::Node & node)
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
   }
+  Sample sample;
   rclcpp::WallRate rate(hz);
   for (auto remaining = bytes; remaining && rclcpp::ok(); remaining -= frame_bytes) {
     if (!input.read(reinterpret_cast<char *>(image.data.data()), frame_bytes)) {
@@ -79,7 +81,8 @@ void replay(rclcpp::Node & node)
     auto outputs = solver.selectSensorInfo(
       {"Force", "ForceNorm", "ForceResultant"}, XenseSolverInput_Rectify,
       xensesdk::image_view(image.data.data(), width, height));
-    publishers.publish(image, outputs);
+    detail::copy_outputs(outputs, sample);
+    publishers.publish(image, sample);
     rate.sleep();
   }
 }

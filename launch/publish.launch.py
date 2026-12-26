@@ -16,7 +16,7 @@ def launch_pair(context):
         raise RuntimeError('Unload both fingertips before specifying calibrate:=true')
     return [
         Node(
-            package='xense_tac_driver', executable='live_node',
+            package='xense_tac_driver', executable='xense_tac_publisher',
             namespace=f'/xense/{side}', name='live', output='screen',
             parameters=[{
                 'serial': ParameterValue(serial, value_type=str),

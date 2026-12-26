@@ -1,19 +1,55 @@
-# xense_tac_driver
+# Xense tactile driver
 
-ROS 2 Humble C++17 driver for two Xense fingertips. Live capture uses the SDK’s
-built-in inference and skips duplicate images. Offline replay uses the Solver.
+C++17 acquisition library with optional ROS 2 Humble publishing and offline
+replay. Live capture uses SDK inference and skips consecutive duplicate images.
 
-## Build
+## Install
 
-Install ROS 2 Humble Desktop, colcon and a C++17 compiler. Extract the
+Use CMake 3.16 or later and a C++17 compiler. Extract the
 [Linux x86-64 SDK 0.2.0](https://github.com/XenseRobotics/xensesdk-cpp/releases/download/v_0.2.0/xensesdk-cpp-sdk-0.2.0-x86_64-unknown-linux-gnu.tar.gz)
 outside the repository. Run from the repository root.
 
 ```bash
 export SDK=/absolute/path/to/sdk
 (cd "$SDK" && sha256sum -c SHA256SUMS)
-source /opt/ros/humble/setup.bash
 source "$SDK/env/setup_xensesdk.sh"
+export XENSESDK_INFER_DEVICE=gpu  # Vulkan, or use cpu
+```
+
+### Standalone C++
+
+```bash
+cmake -S . -B build/native -DXENSE_BUILD_ROS_PUBLISHER=OFF \
+  -DXenseSDK_DIR="$SDK/lib/cmake/XenseSDK" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native
+cmake --install build/native --prefix "$PWD/build/prefix"
+```
+
+Use `find_package(xense_tac_driver CONFIG REQUIRED)` and link
+`xense_tac_driver::driver`. The [example](test/standalone/check_client.cpp)
+uses the installed [client](include/xense_tac_driver/client.hpp). Source the
+SDK environment before running. Keep each fingertip unloaded for calibration.
+
+```bash
+cmake -S test/standalone -B build/check -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+cmake --build build/check
+build/check/check_client "${XENSE_LEFT_SERIAL:?}" --calibrate &
+left=$!
+build/check/check_client "${XENSE_RIGHT_SERIAL:?}" --calibrate &
+right=$!
+wait "$left" && wait "$right"
+```
+
+Each process checks about 25 seconds of unique samples. Use one client per
+device. Call `calibrate()` for 30 warm-up reads and session calibration, then
+process a sample only when `read(sample)` returns true.
+
+### ROS 2
+
+Install ROS 2 Humble Desktop and colcon. The default build adds both ROS nodes.
+
+```bash
+source /opt/ros/humble/setup.bash
 colcon build --base-paths . --cmake-args -DXenseSDK_DIR="$SDK/lib/cmake/XenseSDK" -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ```
@@ -24,8 +60,7 @@ Grant USB and V4L2 access and set both serials locally. **Keep both fingertips
 unloaded** until both nodes finish warm-up and session calibration.
 
 ```bash
-export XENSESDK_INFER_DEVICE=gpu  # Vulkan, or use cpu
-ros2 launch xense_tac_driver live.launch.py \
+ros2 launch xense_tac_driver publish.launch.py \
   left_serial:="${XENSE_LEFT_SERIAL:?}" right_serial:="${XENSE_RIGHT_SERIAL:?}" \
   calibrate:=true
 ```

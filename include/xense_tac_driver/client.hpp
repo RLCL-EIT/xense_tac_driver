@@ -1,0 +1,40 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace xense_tac_driver
+{
+constexpr unsigned width = 400, height = 700;
+constexpr unsigned frame_bytes = width * height * 3;
+using Field = std::array<float, 35 * 20 * 3>;
+
+struct Sample
+{
+  std::int64_t timestamp_ns = 0;
+  std::vector<std::uint8_t> rectify;  // BGR8, height x width
+  Field force{}, force_norm{};
+  std::array<float, 6> force_resultant{};
+};
+
+class Client
+{
+public:
+  explicit Client(const std::string & serial);
+  ~Client();
+
+  // Keep the fingertip unloaded through warm-up and calibration.
+  // Return false if the optional keep_running callback cancels warm-up.
+  bool calibrate(bool (*keep_running)() = nullptr);
+
+  // After calibration, read one SDK frame. Repeated pixels leave sample unchanged.
+  bool read(Sample & sample);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+}  // namespace xense_tac_driver

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -8,14 +7,13 @@
 #include <geometry_msgs/msg/wrench_stamped.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
-#include <xensesdk.hpp>
 
-namespace xense_driver
+#include "xense_tac_driver/client.hpp"
+
+namespace xense_tac_driver
 {
 using Image = sensor_msgs::msg::Image;
 using Wrench = geometry_msgs::msg::WrenchStamped;
-constexpr unsigned width = 400, height = 700;
-constexpr unsigned frame_bytes = width * height * 3;
 
 inline Image rectify_image(rclcpp::Node & node)
 {
@@ -33,41 +31,21 @@ inline Image rectify_image(rclcpp::Node & node)
   return image;
 }
 
-inline const float * finite_tensor(const XenseValueView & value)
-{
-  const auto * data = xensesdk::tensor_f32_data(value);
-  for (size_t i = 0; i < value.len / sizeof(float); ++i) {
-    if (!std::isfinite(data[i])) {
-      throw std::runtime_error("non-finite Xense force output");
-    }
-  }
-  return data;
-}
-
-inline Image field(const XenseValueView & value)
+inline Image field(const Field & value)
 {
   Image image;
   image.height = 35;
   image.width = 20;
   image.encoding = "32FC3";
   image.step = image.width * 3 * sizeof(float);
-  if (value.ndim != 3 || value.shape[0] != image.height ||
-      value.shape[1] != image.width || value.shape[2] != 3 ||
-      value.len != image.height * image.step) {
-    throw std::runtime_error("expected a 35 x 20 x 3 force field");
-  }
-  image.data.resize(value.len);
-  std::memcpy(image.data.data(), finite_tensor(value), value.len);
+  image.data.resize(image.height * image.step);
+  std::memcpy(image.data.data(), value.data(), image.data.size());
   return image;
 }
 
-inline Wrench resultant(const XenseValueView & value)
+inline Wrench resultant(const std::array<float, 6> & data)
 {
-  if (value.ndim != 1 || value.shape[0] != 6 || value.len != 6 * sizeof(float)) {
-    throw std::runtime_error("expected six ForceResultant values");
-  }
   // Provisional ordering. Physical units and axes need hardware validation.
-  const auto * data = finite_tensor(value);
   Wrench msg;
   msg.wrench.force.x = data[0];
   msg.wrench.force.y = data[1];
@@ -94,11 +72,11 @@ public:
            norm_pub->get_subscription_count() && wrench_pub->get_subscription_count();
   }
 
-  void publish(const Image & image, const xensesdk::FrameSet & outputs) const
+  void publish(const Image & image, const Sample & outputs) const
   {
-    auto force = field(outputs.get("Force"));
-    auto norm = field(outputs.get("ForceNorm"));
-    auto wrench = resultant(outputs.get("ForceResultant"));
+    auto force = field(outputs.force);
+    auto norm = field(outputs.force_norm);
+    auto wrench = resultant(outputs.force_resultant);
     force.header = norm.header = wrench.header = image.header;
     rectify_pub->publish(image);
     force_pub->publish(force);
@@ -110,4 +88,4 @@ private:
   rclcpp::Publisher<Image>::SharedPtr rectify_pub, force_pub, norm_pub;
   rclcpp::Publisher<Wrench>::SharedPtr wrench_pub;
 };
-}  // namespace xense_driver
+}  // namespace xense_tac_driver
