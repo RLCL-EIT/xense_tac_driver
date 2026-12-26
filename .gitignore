@@ -1,0 +1,13 @@
+.tmp/
+build/
+install/
+log/
+__pycache__/
+*.pyc
+*.bgr
+*.bin
+*.npy
+runtime_*
+.env
+data/
+sdk/
