@@ -20,7 +20,7 @@ def launch_pair(context):
             namespace=f'/xense/{side}', name='live', output='screen',
             parameters=[{
                 'serial': ParameterValue(serial, value_type=str),
-                'frame_id': f'xense_{side}_link',
+                'frame_id': f'{side}_xense',
                 'calibrate': True,
             }],
             on_exit=Shutdown(reason=f'{side} Xense process exited'))

@@ -23,7 +23,7 @@ def main():
         received = time.time_ns()
         history = stamps[side, topic]
         stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
-        assert msg.header.frame_id == f'xense_{side}_link'
+        assert msg.header.frame_id == f'{side}_xense'
         assert stamp > 0 and (not history or stamp > history[-1]), (side, topic, stamp)
         if topic == 'force_resultant':
             f, t = msg.wrench.force, msg.wrench.torque

@@ -1,0 +1,65 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/RobotModel
+      Name: G1-WS pair
+      Enabled: true
+      Visual Enabled: true
+      Collision Enabled: false
+      Description Source: Topic
+      Description Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /xense_preview/robot_description
+    - Class: rviz_default_plugins/Axes
+      Name: Left contact
+      Enabled: true
+      Reference Frame: left_xense_contact
+      Length: 0.012
+      Radius: 0.0007
+    - Class: rviz_default_plugins/Image
+      Name: Left Rectify
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /xense/left/rectify
+    - Class: rviz_default_plugins/Axes
+      Name: Right contact
+      Enabled: true
+      Reference Frame: right_xense_contact
+      Length: 0.012
+      Radius: 0.0007
+    - Class: rviz_default_plugins/Image
+      Name: Right Rectify
+      Enabled: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /xense/right/rectify
+  Enabled: true
+  Global Options:
+    Background Color: 36; 38; 42
+    Fixed Frame: xense_preview
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.15
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: -0.005
+      Pitch: 0.38
+      Yaw: 3.49
+Window Geometry:
+  Width: 1300
+  Height: 840

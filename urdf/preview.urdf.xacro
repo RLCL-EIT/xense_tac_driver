@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<robot name="xense_preview" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="xense_sensor.urdf.xacro"/>
+  <link name="xense_preview"/>
+  <!-- Illustrative spacing only. Both pads face the centre of the gap. -->
+  <xacro:xense_sensor parent="xense_preview" side="left" rgba="0.23 0.65 0.90 1"
+                      xyz="0 0.045 -0.028776926" rpy="${pi} ${-pi/2} 0"/>
+  <xacro:xense_sensor parent="xense_preview" side="right" rgba="0.98 0.57 0.22 1"
+                      xyz="0 -0.045 -0.028776926" rpy="0 ${-pi/2} 0"/>
+</robot>

@@ -15,7 +15,7 @@ def generate_launch_description():
             'rate_hz': ParameterValue(LaunchConfiguration('rate_hz'), value_type=float),
             'verification_mode': ParameterValue(
                 LaunchConfiguration('verification_mode'), value_type=bool),
-            'frame_id': f'xense_{side}_link',
+            'frame_id': f'{side}_xense',
         }
         for key in ('frames', 'runtime', 'reference'):
             name = f'{side}_{key}'

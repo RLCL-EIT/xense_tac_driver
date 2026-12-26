@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- G1-WS body only. Contact axes describe geometry, not SDK force axes. -->
+  <xacro:macro name="xense_sensor" params="parent side
+      xyz:='0 0 0' rpy:='0 0 0' rgba:='0.55 0.60 0.65 1'
+      mesh:='package://xense_tac_driver/meshes/xense_g1_ws.stl'">
+    <joint name="${side}_xense_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${side}_xense"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${side}_xense">
+      <visual>
+        <geometry><mesh filename="${mesh}" scale="0.001 0.001 0.001"/></geometry>
+        <material name="xense_${side}"><color rgba="${rgba}"/></material>
+      </visual>
+      <collision>
+        <origin xyz="0.02315 0.010007351 0"/>
+        <geometry><box size="0.0463 0.020014702 0.027"/></geometry>
+      </collision>
+      <collision name="${side}_pad">
+        <origin xyz="0.028776926 0.021014702 0"/>
+        <geometry><box size="0.028343845 0.002 0.0165"/></geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0.016248019 0.012133707 0"/>
+        <mass value="0.0277"/>
+        <inertia ixx="2.339501e-6" iyy="5.331706e-6" izz="4.975015e-6"
+                 ixy="-1.007439e-6" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+    <!-- Centroid of the outer flat face of G1-WS. Local +Z points into the gap. -->
+    <joint name="${side}_xense_contact_joint" type="fixed">
+      <parent link="${side}_xense"/>
+      <child link="${side}_xense_contact"/>
+      <origin xyz="0.028776926 0.022014702 0" rpy="${-pi/2} 0 0"/>
+    </joint>
+    <link name="${side}_xense_contact"/>
+  </xacro:macro>
+</robot>

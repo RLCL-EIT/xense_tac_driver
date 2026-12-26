@@ -68,10 +68,39 @@ ros2 launch xense_tac_driver publish.launch.py \
 Run `python3 test/check_live.py` in another sourced shell to verify both 30 Hz streams.
 For same-host Fast DDS image loss, see the [shared-memory profile](test/local_shm.xml).
 
+## G1-WS preview
+
+In a sourced graphical shell run:
+
+```bash
+ros2 launch xense_tac_driver visualize.launch.py
+```
+
+The preview shows a fixed pair of sensors and subscribes to both Rectify images.
+Start live capture or replay separately for images. The preview never opens
+devices or calibrates. Its TF topics and robot description use the
+`/xense_preview` namespace. The displayed spacing is illustrative.
+Use `rviz:=false` for the model publisher alone.
+
+For robot assemblies include [xense_sensor.urdf.xacro](urdf/xense_sensor.urdf.xacro)
+and call `xacro:xense_sensor` with `parent` and `side` (left or right).
+Set `xyz` in metres and `rpy` in radians relative to the parent.
+The [G1-WS mesh](meshes/xense_g1_ws.stl) follows the
+[vendor model](https://xensedoc.readthedocs.io/en/latest/Hardware/user/three_model.html)
+in millimetres. The macro converts it to metres. Collision boxes and inertia
+are approximate. The two `*_xense_contact` frames describe the pad surfaces,
+with +Z pointing out from each pad. They do not establish the SDK force axes.
+
+Run `python3 test/check_preview.py` with the preview open to verify the model,
+contact transforms and image subscriptions.
+
 ## Topics
 
 Each side publishes under `/xense/left` or `/xense/right`. The four messages share
 one SDK Unix timestamp per live frame. The two sides sample independently.
+Live and replay now use body frame IDs `left_xense` and `right_xense` in place
+of `xense_left_link` and `xense_right_link`. No SDK values are rotated or
+translated by this change.
 
 | Suffix | ROS 2 message | Layout (rows × columns) |
 | --- | --- | --- |
@@ -79,7 +108,7 @@ one SDK Unix timestamp per live frame. The two sides sample independently.
 | `force`, `force_norm` | sensor_msgs/Image | 32FC3, 35 × 20 |
 | `force_resultant` | geometry_msgs/WrenchStamped | SDK values 0–2 as force, 3–5 as torque |
 
-Verify units, axes and moment origin before using the wrench for control. No TF is broadcast.
+Verify units, axes and moment origin before using the wrench for control. Capture and replay do not broadcast TF. The preview omits wrench arrows.
 
 ## Offline replay
 

@@ -24,7 +24,7 @@ def main():
     def check(side, topic, msg):
         history = stamps[side, topic]
         i = len(history)
-        assert msg.header.frame_id == f'xense_{side}_link'
+        assert msg.header.frame_id == f'{side}_xense'
         stamp = (msg.header.stamp.sec, msg.header.stamp.nanosec)
         assert stamp > (0, 0) and (not history or stamp > history[-1])
         if topic == 'force_resultant':
