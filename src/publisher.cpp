@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "calibration.hpp"
 #include "messages.hpp"
 
 namespace
@@ -20,6 +21,13 @@ void capture(rclcpp::Node & node)
   auto image = rectify_image(node);
   const bool capture_only = node.declare_parameter<bool>("capture_only", false);
   const auto runtime_dir = node.declare_parameter<std::string>("runtime_dir", "");
+  const auto side = node.declare_parameter<std::string>("side", "");
+  if (!side.empty() && side != "left" && side != "right") {
+    throw std::runtime_error("side must be left or right");
+  }
+  if (!side.empty() && serial.find_first_not_of(" \t\r\n") == std::string::npos) {
+    throw std::runtime_error("serial is required for Xense calibration");
+  }
   Publishers publishers(node, rclcpp::SensorDataQoS(), capture_only);
   auto metadata = node.create_publisher<std_msgs::msg::String>("metadata", rclcpp::SensorDataQoS());
   std::random_device rng;
@@ -33,11 +41,22 @@ void capture(rclcpp::Node & node)
   RCLCPP_INFO(node.get_logger(), "Session calibrated for %s", image.header.frame_id.c_str());
 
   using Clock = std::chrono::steady_clock;
-  if (!runtime_dir.empty()) {
+  // An unlabelled standalone node retains its original export-only behavior.
+  rclcpp::Publisher<xense_msgs::msg::Calibration>::SharedPtr calibration;
+  if (!side.empty()) {
+    calibration = node.create_publisher<xense_msgs::msg::Calibration>(
+      "calibration", rclcpp::QoS(1).reliable().transient_local());
+  }
+  if (calibration || !runtime_dir.empty()) {
     const auto begin = Clock::now();
-    client.export_runtime(runtime_dir);
-    const double ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-    RCLCPP_INFO(node.get_logger(), "Exported %s/runtime in %.3f ms", runtime_dir.c_str(), ms);
+    RuntimeExport runtime(client, runtime_dir);
+    if (!runtime_dir.empty()) {
+      const double ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
+      RCLCPP_INFO(node.get_logger(), "Exported %s/runtime in %.3f ms", runtime_dir.c_str(), ms);
+    }
+    if (calibration) {
+      calibration->publish(calibration_message(runtime.path(), side, instance, serial, capture_only));
+    }
   }
   auto start = Clock::now();
   unsigned inputs = 0, duplicates = 0, published = 0;

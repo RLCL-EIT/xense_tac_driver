@@ -26,6 +26,7 @@ def launch_pair(context):
             parameters=[{
                 'serial': ParameterValue(serial, value_type=str),
                 'frame_id': f'{side}_xense',
+                'side': side,
                 'calibrate': True,
                 'capture_only': ParameterValue(LaunchConfiguration('capture_only'), value_type=bool),
                 'runtime_dir': ParameterValue(str(Path(runtime) / side) if runtime else '',

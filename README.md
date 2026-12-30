@@ -17,13 +17,16 @@ export XENSESDK_INFER_DEVICE=gpu  # Vulkan, or use cpu
 
 ## ROS 2
 
-Install Humble Desktop and colcon. Grant USB and V4L2 access and set
+Install Humble Desktop, colcon and libssl-dev. Explicitly list both package
+paths because recursive discovery stops at the root package. The nested
+`xense_msgs` package builds before `xense_tac_driver` by dependency order.
+Grant USB and V4L2 access and set
 `XENSE_LEFT_SERIAL` and `XENSE_RIGHT_SERIAL`. **Keep both fingertips unloaded
 through the 30 warm-up reads and calibration.**
 
 ```bash
 source /opt/ros/humble/setup.bash
-colcon build --base-paths . --cmake-args \
+colcon build --paths . xense_msgs --cmake-args \
   -DXenseSDK_DIR="$SDK/lib/cmake/XenseSDK" -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ros2 launch xense_tac_driver publish.launch.py \
@@ -57,11 +60,30 @@ at zero. The counter increments once per accepted sample after deduplication.
 It cannot detect losses before the driver or distinguish lost metadata from
 lost images without checking the timestamps.
 
+### Calibration
+
+After unloaded calibration, each live launch node publishes one
+[`xense_msgs/msg/Calibration`](xense_msgs/msg/Calibration.msg) on
+`/xense/{left,right}/calibration`. Use reliable, transient-local, keep-last 1
+for late subscribers. Match `publisher_id` to the same side's metadata.
+Verify the expected serial, mode (`capture` or `rollout`), SDK version,
+driver revision, byte count and SHA-256 of the raw SDK runtime bytes.
+A new process creates a new identity. The publisher must remain alive for
+late delivery. Treat the data as sensitive and restrict ROS network access.
+
+Without `runtime_dir`, the SDK exports into a private temporary directory
+under `TMPDIR` or the system temporary directory. The driver removes that
+directory before streaming. With `runtime_dir`, the driver reads the same
+bytes from the requested permanent export. A single node launched outside
+the pair must specify `side:=left` or `side:=right` and a nonempty serial
+to publish calibration. Omitting side preserves standalone export-only
+behavior for calibration.
+
 ### Capture without inference
 
 Add `capture_only:=true` to the live launch to disable SDK model initialization
-and request only Rectify and TimeStamp. Only `rectify` and `metadata` are
-published in this mode. Check both fingers with
+and request only Rectify and TimeStamp. The frame streams are `rectify` and
+`metadata`. Calibration remains available. Check both fingers with
 `python3 test/check_live.py --capture-only`. The same unloaded calibration
 requirement applies in both modes.
 
@@ -87,6 +109,37 @@ ROS_DOMAIN_ID=67 ros2 launch xense_tac_driver replay.launch.py \
   right_frames:="$D/right.bgr" right_runtime:="$D/runtime_right" \
   left_reference:="$D/ref_left.bgr" right_reference:="$D/ref_right.bgr"
 ```
+
+## Offline Docker build and simulation
+
+The Dockerfile uses a local `compliant-controllers:xense` image from the
+Compliant Controllers Tools deployment. It supplies Humble, the build
+toolchain, XenseSDK 0.2.0 under `/opt/xensesdk`, and the USB entrypoint.
+No client checkout or external patch is required. Build from this root.
+
+```bash
+docker build --network=none --pull=false -f docker/Dockerfile -t xense-tac-driver:dev .
+bash test/check_offline.sh xense-tac-driver:dev
+```
+
+The test uses isolated shared memory and a mock client without devices.
+It checks both modes, metadata after duplicate skips, early and late
+calibration delivery, checksums, and the optional persistent runtime.
+Working builds report `dev`. To stamp a release, build the exact archive.
+
+```bash
+revision=$(git rev-parse HEAD)
+git archive "$revision" | docker build --network=none --pull=false \
+  -f docker/Dockerfile --build-arg DRIVER_COMMIT="$revision" \
+  -t "xense-tac-driver:$revision" -
+bash test/check_offline.sh "xense-tac-driver:$revision"
+```
+
+The image label `org.opencontainers.image.revision` and calibration message
+report the supplied revision. The deployment wrapper `bash /launch-xense.sh`
+takes the ROS launch command and appends `capture_only` from
+`XENSE_CAPTURE_ONLY` (`true` or `false`). Mount a writable tmpfs at
+`/run/xense-calibration` to keep temporary exports in memory.
 
 ## Standalone C++
 

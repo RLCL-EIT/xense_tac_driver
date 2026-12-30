@@ -4,8 +4,10 @@
   <version>0.1.0</version>
   <description>Xense C++ acquisition library with optional ROS 2 publishing and replay.</description>
   <maintainer email="RLCL-EIT@users.noreply.github.com">RLCL-EIT</maintainer>
-  <license>TODO</license>
+  <license>Unspecified</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>openssl</depend>
+  <depend>xense_msgs</depend>
   <depend>rclcpp</depend>
   <depend>geometry_msgs</depend>
   <depend>sensor_msgs</depend>
