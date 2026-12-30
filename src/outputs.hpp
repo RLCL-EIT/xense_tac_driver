@@ -17,10 +17,10 @@ void copy_tensor(const XenseValueView & value, std::array<float, N> & output)
     if (value.ndim != 1 || value.shape[0] != 6) {
       throw std::runtime_error("expected six ForceResultant values");
     }
-  } else if (value.ndim != 3 || value.shape[0] != 35 ||
-    value.shape[1] != 20 || value.shape[2] != 3)
+  } else if (value.ndim != 3 || value.shape[0] != field_height ||
+    value.shape[1] != field_width || value.shape[2] != field_channels)
   {
-    throw std::runtime_error("expected a 35 x 20 x 3 force field");
+    throw std::runtime_error("invalid Xense force field dimensions");
   }
   if (!value.data || value.len != N * sizeof(float)) {
     throw std::runtime_error("invalid Xense force buffer");

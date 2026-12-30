@@ -1,12 +1,12 @@
 # Xense tactile driver
 
-C++17 driver for Xense G1-WS fingertips with optional ROS 2 Humble support.
-Live capture skips consecutive duplicate images. SDK inference is enabled by default.
+C++17 driver for paired Xense G1-WS fingertips with optional ROS 2 Humble support.
+Each side samples independently and skips consecutive duplicate images.
 
-## Setup
+## Install
 
-Extract the [Linux x86-64 SDK 0.2.0](https://github.com/XenseRobotics/xensesdk-cpp/releases/download/v_0.2.0/xensesdk-cpp-sdk-0.2.0-x86_64-unknown-linux-gnu.tar.gz)
-outside the repository. Run from the repository root with CMake 3.16+.
+Extract the [Linux x86-64 SDK 0.2.0](https://github.com/XenseRobotics/xensesdk-cpp/releases/download/v_0.2.0/xensesdk-cpp-sdk-0.2.0-x86_64-unknown-linux-gnu.tar.gz) outside this repository.
+Use CMake 3.16+ and run from the repository root.
 
 ```bash
 export SDK=/absolute/path/to/sdk
@@ -15,120 +15,66 @@ source "$SDK/env/setup_xensesdk.sh"
 export XENSESDK_INFER_DEVICE=gpu  # Vulkan, or use cpu
 ```
 
-## ROS 2
-
-Install Humble Desktop, colcon and libssl-dev. Explicitly list both package
-paths because recursive discovery stops at the root package. The nested
-`xense_msgs` package builds before `xense_tac_driver` by dependency order.
-Grant USB and V4L2 access and set
-`XENSE_LEFT_SERIAL` and `XENSE_RIGHT_SERIAL`. **Keep both fingertips unloaded
-through the 30 warm-up reads and calibration.**
+For ROS 2, install Humble Desktop, colcon and libssl-dev. List both packages explicitly so colcon finds the nested `xense_msgs`.
 
 ```bash
 source /opt/ros/humble/setup.bash
 colcon build --paths . xense_msgs --cmake-args \
   -DXenseSDK_DIR="$SDK/lib/cmake/XenseSDK" -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
+```
+
+## Run
+
+Grant USB and V4L2 access. Set `XENSE_LEFT_SERIAL` and `XENSE_RIGHT_SERIAL` to distinct device serials.
+**Keep both fingertips unloaded through all 30 warm-up reads and calibration in either mode.**
+
+```bash
 ros2 launch xense_tac_driver publish.launch.py \
   left_serial:="${XENSE_LEFT_SERIAL:?}" right_serial:="${XENSE_RIGHT_SERIAL:?}" \
   calibrate:=true
 ```
 
-In another sourced shell, run `python3 test/check_live.py` to check both
-30 Hz streams or `ros2 launch xense_tac_driver visualize.launch.py` for RViz.
-The preview shows two fixed models and subscribes to existing images.
-It publishes isolated TF under `/xense_preview` and never opens the devices.
-For robot assemblies, use the [sensor Xacro](urdf/xense_sensor.urdf.xacro).
+| Launch option | Effect |
+| --- | --- |
+| `capture_only:=true` | Disable SDK inference (`capture`). Default is `rollout` with force outputs. |
+| `runtime_dir:=/absolute/path/to/session` | Save `left/runtime` and `right/runtime` before streaming. Existing side directories or failed exports stop startup. |
 
-### Topics
+In another sourced shell, check both 30 Hz streams with `python3 test/check_live.py` (add `--capture-only` for capture).
+Run `ros2 launch xense_tac_driver visualize.launch.py` for RViz. It uses existing images and isolated TF under `/xense_preview`, without opening devices.
+Use the [sensor Xacro](urdf/xense_sensor.urdf.xacro) in robot assemblies.
 
-`/xense/left` and `/xense/right` use body frames `left_xense` and `right_xense`.
-Each finger samples independently. All four messages share a timestamp per frame.
+## Topics
 
-| Suffix | ROS 2 message | Layout (rows × columns) |
-| --- | --- | --- |
-| `rectify` | sensor_msgs/Image | bgr8, 700 × 400 |
-| `force`, `force_norm` | sensor_msgs/Image | 32FC3, 35 × 20 |
-| `force_resultant` | geometry_msgs/WrenchStamped | SDK values 0–2 as force, 3–5 as torque |
+Prefixes are `/xense/left` and `/xense/right` with frames `left_xense` and `right_xense`.
 
-Verify SDK units, axes and moment origin before using the wrench for control.
+| Suffix | ROS 2 type | Live mode | Layout (rows × columns) |
+| --- | --- | --- | --- |
+| `rectify` | sensor_msgs/Image | Both | bgr8, 700 × 400 |
+| `metadata` | std_msgs/String | Both | JSON per accepted frame |
+| `calibration` | [xense_msgs/Calibration](xense_msgs/msg/Calibration.msg) | Both | Once per publisher |
+| `force`, `force_norm` | sensor_msgs/Image | rollout | 32FC3, 35 × 20 |
+| `force_resultant` | geometry_msgs/WrenchStamped | rollout | SDK values 0–2 force, 3–5 torque |
 
-The live driver also publishes `metadata` as `std_msgs/String` JSON. Join each
-image to `source_timestamp_ns` using its exact ROS header stamp on the same
-side. Each publisher creates a new random `publisher_id` and starts `sequence`
-at zero. The counter increments once per accepted sample after deduplication.
-It cannot detect losses before the driver or distinguish lost metadata from
-lost images without checking the timestamps.
+Verify wrench units, axes and moment origin before control. Match image and force stamps exactly to the same side’s `metadata.source_timestamp_ns`.
+Each process generates a new `publisher_id`. Its zero-based `sequence` advances after deduplication and cannot detect upstream losses.
 
-### Calibration
+## Calibration and replay
 
-After unloaded calibration, each live launch node publishes one
-[`xense_msgs/msg/Calibration`](xense_msgs/msg/Calibration.msg) on
-`/xense/{left,right}/calibration`. Use reliable, transient-local, keep-last 1
-for late subscribers. Match `publisher_id` to the same side's metadata.
-Verify the expected serial, mode (`capture` or `rollout`), SDK version,
-driver revision, byte count and SHA-256 of the raw SDK runtime bytes.
-A new process creates a new identity. The publisher must remain alive for
-late delivery. Treat the data as sensitive and restrict ROS network access.
+Subscribe to calibration with reliable, transient-local QoS (depth 1) while the publisher is alive.
+Match `publisher_id` to metadata and verify side, serial, mode, SDK version, driver revision, size and SHA-256. Restrict network access to these sensitive bytes.
+Without `runtime_dir`, the temporary export is removed before streaming. A standalone publisher needs `side` and `serial` to publish calibration.
 
-Without `runtime_dir`, the SDK exports into a private temporary directory
-under `TMPDIR` or the system temporary directory. The driver removes that
-directory before streaming. With `runtime_dir`, the driver reads the same
-bytes from the requested permanent export. A single node launched outside
-the pair must specify `side:=left` or `side:=right` and a nonempty serial
-to publish calibration. Omitting side preserves standalone export-only
-behavior for calibration.
-
-### Capture without inference
-
-Add `capture_only:=true` to the live launch to disable SDK model initialization
-and request only Rectify and TimeStamp. The frame streams are `rectify` and
-`metadata`. Calibration remains available. Check both fingers with
-`python3 test/check_live.py --capture-only`. The same unloaded calibration
-requirement applies in both modes.
-
-For offline processing, add `runtime_dir:=/absolute/path/to/new-session` to
-the live launch. After calibration, each sensor exports its SDK runtime
-once, before streaming, and logs the elapsed time. Existing left or right
-subdirectories are refused. Keep both `left/runtime` and `right/runtime`
-with their matching lossless images, SDK version and device mapping.
-A single publisher run outside the launch accepts its own new directory
-and writes `runtime` inside it. A failed export stops acquisition. Verify
-the runtime with the offline Solver and retain the exact unloaded reference
-when required. Never substitute a later contact frame as a reference.
-
-### Offline replay
-
-Replay uses ROS time. Supply raw BGR8 frames (840,000 bytes each) and matching
-runtimes. Omit references already embedded in the runtimes.
+Supply matching lossless `left.bgr` and `right.bgr` separately (840,000 bytes per frame). Replay stamps use ROS time.
+Use the original unloaded reference for each side, omitting its argument if embedded in the runtime.
 
 ```bash
-D=/absolute/path/to/data
+D=/absolute/path/to/session
 ROS_DOMAIN_ID=67 ros2 launch xense_tac_driver replay.launch.py \
-  left_frames:="$D/left.bgr" left_runtime:="$D/runtime_left" \
-  right_frames:="$D/right.bgr" right_runtime:="$D/runtime_right" \
+  left_frames:="$D/left.bgr" left_runtime:="$D/left/runtime" \
+  right_frames:="$D/right.bgr" right_runtime:="$D/right/runtime" \
   left_reference:="$D/ref_left.bgr" right_reference:="$D/ref_right.bgr"
 ```
-
-## Offline publisher test
-
-After building and sourcing the ROS workspace above, run the following on
-a machine without attached sensors, using an unused ROS domain. The test
-compiles a mock client with g++, preloads it into the publisher, and uses
-Fast DDS shared memory. Allow at least 512 MiB of shared memory.
-
-```bash
-ROS_DOMAIN_ID=81 python3 -B test/check_offline.py
-```
-
-This checks both modes, metadata after duplicate skips, early and late
-calibration delivery, checksums and optional persistent export. Working
-builds report `dev`. For a release, build an exact Git archive with
-`-DDRIVER_COMMIT=<full-commit-sha>` in the CMake arguments and set
-`DRIVER_COMMIT` to the same SHA when running the test.
-
-Deployment images and device configuration are maintained in
-`compliant_controllers_demos/compliant_controllers_tools`.
 
 ## Standalone C++
 
@@ -144,7 +90,15 @@ Use `find_package(xense_tac_driver CONFIG REQUIRED)` and link
 per finger, call `calibrate()` while unloaded and process samples when
 `read(sample)` returns true. See the [example](test/standalone/check_client.cpp).
 
-## References
+## Offline test
 
-- [Xense C++ SDK](https://github.com/XenseRobotics/xensesdk-cpp) · [README](https://github.com/XenseRobotics/xensesdk-cpp#readme) · [Release 0.2.0](https://github.com/XenseRobotics/xensesdk-cpp/releases/tag/v_0.2.0)
-- [Xense ROS](https://github.com/XenseRobotics/xense-ros) · [README](https://github.com/XenseRobotics/xense-ros#readme)
+After sourcing the ROS build, use an unused domain without attached sensors. Requires g++, Fast DDS and at least 512 MiB of shared memory.
+
+```bash
+ROS_DOMAIN_ID=81 python3 -B test/check_offline.py
+```
+
+Local builds report `dev`. Recorder requires the exact commit pinned by [Tools](https://github.com/CodenSxq/compliant_controllers_demos/tree/feature/fr3-real-hardware/compliant_controllers_tools).
+For release tests, build that Git archive with `-DDRIVER_COMMIT=<full-commit-sha>` and export the same `DRIVER_COMMIT` for the test.
+
+See [Xense C++ SDK](https://github.com/XenseRobotics/xensesdk-cpp) and [Xense ROS](https://github.com/XenseRobotics/xense-ros).

@@ -34,10 +34,10 @@ inline Image rectify_image(rclcpp::Node & node)
 inline Image field(const Field & value)
 {
   Image image;
-  image.height = 35;
-  image.width = 20;
+  image.height = field_height;
+  image.width = field_width;
   image.encoding = "32FC3";
-  image.step = image.width * 3 * sizeof(float);
+  image.step = image.width * field_channels * sizeof(float);
   image.data.resize(image.height * image.step);
   std::memcpy(image.data.data(), value.data(), image.data.size());
   return image;

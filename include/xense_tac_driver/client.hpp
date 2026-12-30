@@ -10,7 +10,8 @@ namespace xense_tac_driver
 {
 constexpr unsigned width = 400, height = 700;
 constexpr unsigned frame_bytes = width * height * 3;
-using Field = std::array<float, 35 * 20 * 3>;
+constexpr unsigned field_width = 20, field_height = 35, field_channels = 3;
+using Field = std::array<float, field_height * field_width * field_channels>;
 
 struct Sample
 {

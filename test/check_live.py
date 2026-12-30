@@ -2,18 +2,14 @@
 
 import argparse
 import json
-
 import time
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import WrenchStamped
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
-SIDES = ('left', 'right')
-TOPICS = ('rectify', 'force', 'force_norm', 'force_resultant')
+from stream_checks import SIDES, TOPICS, checked_values, message_type
 
 
 def main():
@@ -42,28 +38,16 @@ def main():
             history.append(stamp)
             return
         stamp = msg.header.stamp.sec * 10**9 + msg.header.stamp.nanosec
-        assert msg.header.frame_id == f'{side}_xense'
         assert stamp > 0 and (not history or stamp > history[-1]), (side, topic, stamp)
-        if topic == 'force_resultant':
-            f, t = msg.wrench.force, msg.wrench.torque
-            assert np.isfinite([f.x, f.y, f.z, t.x, t.y, t.z]).all()
-        else:
-            color = topic == 'rectify'
-            layout = (700, 400, 'bgr8', 1200) if color else (35, 20, '32FC3', 240)
-            assert (msg.height, msg.width, msg.encoding, msg.step) == layout
-            assert not msg.is_bigendian and len(msg.data) == msg.height * msg.step
-            if color:
-                assert msg.data != previous.get(side), f'{side}: duplicate Rectify'
-                previous[side] = msg.data
-                ages[side][stamp] = (received - stamp) / 1e6
-            else:
-                assert np.isfinite(np.frombuffer(msg.data, '<f4')).all()
+        checked_values(side, topic, msg)
+        if topic == 'rectify':
+            assert msg.data != previous.get(side), f'{side}: duplicate Rectify'
+            previous[side] = msg.data
+            ages[side][stamp] = (received - stamp) / 1e6
         history.append(stamp)
 
     for side, topic in stamps:
-        kind = WrenchStamped if topic == 'force_resultant' else Image
-        if topic == 'metadata':
-            kind = String
+        kind = String if topic == 'metadata' else message_type(topic)
         node.create_subscription(kind, f'/xense/{side}/{topic}',
                                  lambda msg, s=side, k=topic: check(s, k, msg),
                                  qos_profile_sensor_data)
