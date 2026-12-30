@@ -1,14 +1,26 @@
-"""Run inside the isolated container created by check_offline.sh."""
+"""Exercise the installed ROS publisher with a simulated client."""
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
+
+from ament_index_python.packages import get_package_prefix
 
 
-def check_publisher():
+def check_publisher(work):
     import ctypes
-    ctypes.CDLL('/work/client.so')  # Fail closed if this mount cannot load the mock.
+    tests = Path(__file__).resolve().parent
+    prefix = Path(get_package_prefix('xense_tac_driver'))
+    mock = str(work / 'client.so')
+    subprocess.run(['g++', '-std=c++17', '-fPIC', '-shared', '-I', prefix / 'include',
+                    tests / 'fake_client.cpp', '-o', mock], check=True)
+    ctypes.CDLL(mock)
+    os.environ.update(TMPDIR=str(work), ROS_LOG_DIR=str(work / 'logs'),
+                      RMW_IMPLEMENTATION='rmw_fastrtps_cpp',
+                      FASTRTPS_DEFAULT_PROFILES_FILE=str(tests / 'local_shm.xml'))
+    publisher_env = dict(os.environ, LD_PRELOAD=mock)
     import signal
     import time
     import rclpy
@@ -18,9 +30,9 @@ def check_publisher():
     from sensor_msgs.msg import Image
 
     missing_serial = subprocess.run([
-        '/opt/fr3_xense/lib/xense_tac_driver/xense_tac_publisher',
+        prefix / 'lib/xense_tac_driver/xense_tac_publisher',
         '--ros-args', '-p', 'side:=left', '-p', 'calibrate:=true',
-    ], env=dict(os.environ, LD_PRELOAD='/work/client.so'), capture_output=True,
+    ], env=publisher_env, capture_output=True,
         text=True, timeout=5)
     assert missing_serial.returncode == 1
     assert 'serial is required for Xense calibration' in missing_serial.stderr
@@ -54,17 +66,17 @@ def check_publisher():
                                      lambda msg, s=side: samples[s].append(json.loads(msg.data)),
                                      qos_profile_sensor_data)
         process = subprocess.Popen([
-            'bash', '/launch-xense.sh', 'ros2', 'launch', 'xense_tac_driver', 'publish.launch.py',
+            'ros2', 'launch', 'xense_tac_driver', 'publish.launch.py',
             'left_serial:=TEST_LEFT', 'right_serial:=TEST_RIGHT', 'calibrate:=true',
-            *(['runtime_dir:=/work/archive'] if mode == 'rollout' else []),
-        ], env=dict(os.environ, LD_PRELOAD='/work/client.so',
-                    XENSE_CAPTURE_ONLY=str(mode == 'capture').lower()))
+            'capture_only:=' + str(mode == 'capture').lower(),
+            *([f'runtime_dir:={work}/archive'] if mode == 'rollout' else []),
+        ], env=publisher_env)
         try:
             deadline = time.monotonic() + 15
             while min(map(len, samples.values())) < 10:
                 assert process.poll() is None and time.monotonic() < deadline
                 rclpy.spin_once(node, timeout_sec=0.1)
-            assert not list(Path('/run/xense-calibration').glob('xense-*'))
+            assert not list(work.glob('xense-*'))
             subscribe(late)
             while not all(late.values()) or min(map(len, samples.values())) < 30:
                 assert process.poll() is None and time.monotonic() < deadline
@@ -78,11 +90,11 @@ def check_publisher():
                 expected = (bytes(range(256)) * 3300)[offset:offset + size]
                 assert msg.size == size and bytes(msg.data) == expected
                 if mode == 'rollout':
-                    assert (Path('/work/archive') / side / 'runtime').read_bytes() == expected
+                    assert (work / 'archive' / side / 'runtime').read_bytes() == expected
                 assert msg.sha256 == hashlib.sha256(expected).hexdigest()
                 assert msg.side == side and msg.mode == mode
                 assert msg.sdk_version == "0.2.0"
-                assert msg.driver_commit == os.environ['DRIVER_COMMIT']
+                assert msg.driver_commit == os.environ.get('DRIVER_COMMIT', 'dev')
                 assert msg.serial == 'TEST_' + side.upper()
                 assert msg.publisher_id not in ids
                 ids.add(msg.publisher_id)
@@ -105,4 +117,5 @@ def check_publisher():
 
 
 if __name__ == '__main__':
-    check_publisher()
+    with tempfile.TemporaryDirectory() as directory:
+        check_publisher(Path(directory).resolve())

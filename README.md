@@ -110,36 +110,25 @@ ROS_DOMAIN_ID=67 ros2 launch xense_tac_driver replay.launch.py \
   left_reference:="$D/ref_left.bgr" right_reference:="$D/ref_right.bgr"
 ```
 
-## Offline Docker build and simulation
+## Offline publisher test
 
-The Dockerfile uses a local `compliant-controllers:xense` image from the
-Compliant Controllers Tools deployment. It supplies Humble, the build
-toolchain, XenseSDK 0.2.0 under `/opt/xensesdk`, and the USB entrypoint.
-No client checkout or external patch is required. Build from this root.
-
-```bash
-docker build --network=none --pull=false -f docker/Dockerfile -t xense-tac-driver:dev .
-bash test/check_offline.sh xense-tac-driver:dev
-```
-
-The test uses isolated shared memory and a mock client without devices.
-It checks both modes, metadata after duplicate skips, early and late
-calibration delivery, checksums, and the optional persistent runtime.
-Working builds report `dev`. To stamp a release, build the exact archive.
+After building and sourcing the ROS workspace above, run the following on
+a machine without attached sensors, using an unused ROS domain. The test
+compiles a mock client with g++, preloads it into the publisher, and uses
+Fast DDS shared memory. Allow at least 512 MiB of shared memory.
 
 ```bash
-revision=$(git rev-parse HEAD)
-git archive "$revision" | docker build --network=none --pull=false \
-  -f docker/Dockerfile --build-arg DRIVER_COMMIT="$revision" \
-  -t "xense-tac-driver:$revision" -
-bash test/check_offline.sh "xense-tac-driver:$revision"
+ROS_DOMAIN_ID=81 python3 -B test/check_offline.py
 ```
 
-The image label `org.opencontainers.image.revision` and calibration message
-report the supplied revision. The deployment wrapper `bash /launch-xense.sh`
-takes the ROS launch command and appends `capture_only` from
-`XENSE_CAPTURE_ONLY` (`true` or `false`). Mount a writable tmpfs at
-`/run/xense-calibration` to keep temporary exports in memory.
+This checks both modes, metadata after duplicate skips, early and late
+calibration delivery, checksums and optional persistent export. Working
+builds report `dev`. For a release, build an exact Git archive with
+`-DDRIVER_COMMIT=<full-commit-sha>` in the CMake arguments and set
+`DRIVER_COMMIT` to the same SHA when running the test.
+
+Deployment images and device configuration are maintained in
+`compliant_controllers_demos/compliant_controllers_tools`.
 
 ## Standalone C++
 
