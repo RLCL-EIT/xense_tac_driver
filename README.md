@@ -1,7 +1,7 @@
 # Xense tactile driver
 
 C++17 driver for Xense G1-WS fingertips with optional ROS 2 Humble support.
-Live capture uses SDK inference and skips consecutive duplicate images.
+Live capture skips consecutive duplicate images. SDK inference is enabled by default.
 
 ## Setup
 
@@ -49,6 +49,31 @@ Each finger samples independently. All four messages share a timestamp per frame
 | `force_resultant` | geometry_msgs/WrenchStamped | SDK values 0–2 as force, 3–5 as torque |
 
 Verify SDK units, axes and moment origin before using the wrench for control.
+
+The live driver also publishes `metadata` as `std_msgs/String` JSON. Join each
+image to `source_timestamp_ns` using its exact ROS header stamp on the same
+side. Each publisher creates a new random `publisher_id` and starts `sequence`
+at zero. The counter increments once per accepted sample after deduplication.
+It cannot detect losses before the driver or distinguish lost metadata from
+lost images without checking the timestamps.
+
+### Capture without inference
+
+Add `capture_only:=true` to the live launch to disable SDK model initialization
+and request only Rectify and TimeStamp. Only `rectify` and `metadata` are
+published in this mode. Check both fingers with
+`python3 test/check_live.py --capture-only`. The same unloaded calibration
+requirement applies in both modes.
+
+For offline processing, add `runtime_dir:=/absolute/path/to/new-session` to
+the live launch. After calibration, each sensor exports its SDK runtime
+once, before streaming, and logs the elapsed time. Existing left or right
+subdirectories are refused. Keep both `left/runtime` and `right/runtime`
+with their matching lossless images, SDK version and device mapping.
+A single publisher run outside the launch accepts its own new directory
+and writes `runtime` inside it. A failed export stops acquisition. Verify
+the runtime with the offline Solver and retain the exact unloaded reference
+when required. Never substitute a later contact frame as a reference.
 
 ### Offline replay
 

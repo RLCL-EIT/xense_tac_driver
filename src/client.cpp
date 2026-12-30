@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <stdexcept>
 #include <utility>
 
@@ -11,7 +12,7 @@ namespace xense_tac_driver
 {
 namespace
 {
-xensesdk::Sensor open_sensor(const std::string & serial)
+xensesdk::Sensor open_sensor(const std::string & serial, bool capture_only)
 {
   if (serial.find_first_not_of(" \t\r\n") == std::string::npos) {
     throw std::runtime_error("serial is required");
@@ -19,7 +20,7 @@ xensesdk::Sensor open_sensor(const std::string & serial)
   auto options = xense_create_options_default();
   options.serial_number = serial.c_str();
   options.infer_mode = "normal";
-  options.disable_infer = false;
+  options.disable_infer = capture_only;
   auto sensor = xensesdk::Sensor::create(options);
   sensor.resetRectifySize(width, height);
   return sensor;
@@ -28,7 +29,10 @@ xensesdk::Sensor open_sensor(const std::string & serial)
 
 struct Client::Impl
 {
-  explicit Impl(const std::string & serial) : sensor(open_sensor(serial)) {}
+  Impl(const std::string & serial, bool only)
+  : capture_only(only), sensor(open_sensor(serial, only)) {}
+
+  const bool capture_only;
 
   xensesdk::Sensor sensor;
   xensesdk::FrameSet previous;
@@ -36,7 +40,9 @@ struct Client::Impl
   bool calibrated = false;
 };
 
-Client::Client(const std::string & serial) : impl_(std::make_unique<Impl>(serial)) {}
+Client::Client(const std::string & serial) : Client(serial, false) {}
+Client::Client(const std::string & serial, bool capture_only)
+: impl_(std::make_unique<Impl>(serial, capture_only)) {}
 Client::~Client() = default;
 
 bool Client::calibrate(bool (*keep_running)())
@@ -58,6 +64,17 @@ bool Client::calibrate(bool (*keep_running)())
   return true;
 }
 
+void Client::export_runtime(const std::string & directory)
+{
+  if (!impl_->calibrated) {
+    throw std::logic_error("calibrate before exporting the runtime");
+  }
+  if (!std::filesystem::create_directories(directory)) {
+    throw std::runtime_error("refusing to reuse an existing runtime directory: " + directory);
+  }
+  impl_->sensor.exportRuntimeConfig((std::filesystem::path(directory) / "runtime").string());
+}
+
 bool Client::read(Sample & sample)
 {
   if (!impl_->calibrated) {
@@ -65,7 +82,8 @@ bool Client::read(Sample & sample)
   }
   static const std::vector<std::string> keys{
     "TimeStamp", "Rectify", "Force", "ForceNorm", "ForceResultant"};
-  auto frame = impl_->sensor.selectSensorInfo(keys);
+  static const std::vector<std::string> image_keys{"TimeStamp", "Rectify"};
+  auto frame = impl_->sensor.selectSensorInfo(impl_->capture_only ? image_keys : keys);
   const double stamp = xensesdk::f64_value(frame.get("TimeStamp"));
   // ROS builtin_interfaces/Time seconds are signed 32-bit integers.
   if (!std::isfinite(stamp) || stamp <= 0 || stamp >= 2147483648.0) {
@@ -90,7 +108,9 @@ bool Client::read(Sample & sample)
     impl_->previous_ns = ns;
     return false;
   }
-  detail::copy_outputs(frame, sample);
+  if (!impl_->capture_only) {
+    detail::copy_outputs(frame, sample);
+  }
   const auto * data = static_cast<const std::uint8_t *>(pixels.data);
   sample.rectify.assign(data, data + frame_bytes);
   sample.timestamp_ns = ns;

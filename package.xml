@@ -16,7 +16,7 @@
   <exec_depend>rviz2</exec_depend>
   <exec_depend>xacro</exec_depend>
   <test_depend>rclpy</test_depend>
-  <test_depend>std_msgs</test_depend>
+  <depend>std_msgs</depend>
   <test_depend>tf2_msgs</test_depend>
   <test_depend>python3-numpy</test_depend>
   <export>

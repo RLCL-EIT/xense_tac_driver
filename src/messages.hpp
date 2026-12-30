@@ -59,21 +59,29 @@ inline Wrench resultant(const std::array<float, 6> & data)
 class Publishers
 {
 public:
-  Publishers(rclcpp::Node & node, const rclcpp::QoS & qos)
-  : rectify_pub(node.create_publisher<Image>("rectify", qos)),
-    force_pub(node.create_publisher<Image>("force", qos)),
-    norm_pub(node.create_publisher<Image>("force_norm", qos)),
-    wrench_pub(node.create_publisher<Wrench>("force_resultant", qos))
-  {}
+  Publishers(rclcpp::Node & node, const rclcpp::QoS & qos, bool capture_only = false)
+  : rectify_pub(node.create_publisher<Image>("rectify", qos))
+  {
+    if (!capture_only) {
+      force_pub = node.create_publisher<Image>("force", qos);
+      norm_pub = node.create_publisher<Image>("force_norm", qos);
+      wrench_pub = node.create_publisher<Wrench>("force_resultant", qos);
+    }
+  }
 
   bool connected() const
   {
-    return rectify_pub->get_subscription_count() && force_pub->get_subscription_count() &&
-           norm_pub->get_subscription_count() && wrench_pub->get_subscription_count();
+    return rectify_pub->get_subscription_count() &&
+           (!force_pub || (force_pub->get_subscription_count() &&
+           norm_pub->get_subscription_count() && wrench_pub->get_subscription_count()));
   }
 
   void publish(const Image & image, const Sample & outputs) const
   {
+    if (!force_pub) {
+      rectify_pub->publish(image);
+      return;
+    }
     auto force = field(outputs.force);
     auto norm = field(outputs.force_norm);
     auto wrench = resultant(outputs.force_resultant);
