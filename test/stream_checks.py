@@ -17,6 +17,7 @@ def checked_values(side, topic, msg):
     if topic == 'force_resultant':
         f, t = msg.wrench.force, msg.wrench.torque
         values = [f.x, f.y, f.z, t.x, t.y, t.z]
+        assert values[:3] != [1., 1., 1.], f'{side}: unexpected unit triple, check runtime SDK'
     else:
         color = topic == 'rectify'
         layout = (700, 400, 'bgr8', 1200) if color else (35, 20, '32FC3', 240)

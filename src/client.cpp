@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "inference.hpp"
 #include "outputs.hpp"
 
 namespace xense_tac_driver
@@ -21,7 +22,13 @@ xensesdk::Sensor open_sensor(const std::string & serial, bool capture_only)
   options.serial_number = serial.c_str();
   options.infer_mode = "normal";
   options.disable_infer = capture_only;
-  auto sensor = xensesdk::Sensor::create(options);
+  const bool request_trt = !capture_only && detail::prefer_tensorrt();
+  auto sensor = xensesdk::Sensor::create(options, request_trt);
+  if (capture_only) {
+    std::cerr << "Xense " << serial << " capture: inference disabled\n";
+  } else {
+    detail::report_backend(serial, request_trt, sensor.accel_info());
+  }
   sensor.resetRectifySize(width, height);
   return sensor;
 }

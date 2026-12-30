@@ -64,7 +64,7 @@ inline xense_msgs::msg::Calibration calibration_message(
   msg.serial = serial;
   msg.publisher_id = instance;
   msg.mode = capture_only ? "capture" : "rollout";
-  msg.sdk_version = "0.2.0";
+  msg.sdk_version = XENSE_DRIVER_SDK_VERSION;
   msg.driver_commit = DRIVER_COMMIT;
   const auto size = std::filesystem::file_size(path);
   if (!size || size > std::numeric_limits<std::uint32_t>::max()) {

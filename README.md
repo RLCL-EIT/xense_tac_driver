@@ -5,14 +5,16 @@ Each side samples independently and skips consecutive duplicate images.
 
 ## Install
 
-Extract the [Linux x86-64 SDK 0.2.0](https://github.com/XenseRobotics/xensesdk-cpp/releases/download/v_0.2.0/xensesdk-cpp-sdk-0.2.0-x86_64-unknown-linux-gnu.tar.gz) outside this repository.
-Use CMake 3.16+ and run from the repository root.
+Extract the [Linux x86-64 SDK 0.4.1](https://github.com/XenseRobotics/xensesdk-cpp/releases/download/v_0.4.1/xensesdk-cpp-sdk-0.4.1-x86_64-unknown-linux-gnu.tar.gz) outside this repository.
+Use CMake 3.16+ and rebuild with a clean build directory for SDK ABI 2.0.
+Run from the repository root. For TensorRT, make the TensorRT 10 libraries
+(including the builder resource) visible to the loader. Tested with 10.13.3 on an RTX 4090.
 
 ```bash
 export SDK=/absolute/path/to/sdk
 (cd "$SDK" && sha256sum -c SHA256SUMS)
 source "$SDK/env/setup_xensesdk.sh"
-export XENSESDK_INFER_DEVICE=gpu  # Vulkan, or use cpu
+export XENSESDK_INFER_DEVICE=gpu  # Vulkan fallback, or cpu to skip TensorRT
 ```
 
 For ROS 2, install Humble Desktop, colcon and libssl-dev. List both packages explicitly so colcon finds the nested `xense_msgs`.
@@ -39,6 +41,11 @@ ros2 launch xense_tac_driver publish.launch.py \
 | --- | --- |
 | `capture_only:=true` | Disable SDK inference (`capture`). Default is `rollout` with force outputs. |
 | `runtime_dir:=/absolute/path/to/session` | Save `left/runtime` and `right/runtime` before streaming. Existing side directories or failed exports stop startup. |
+
+Rollout requests TensorRT by default. Check the startup log for each side. The SDK's
+`accel_info` reports the actual backend and any `fallback_reason`. When TensorRT
+is unavailable the SDK uses NCNN. With `XENSESDK_INFER_DEVICE=gpu` this requires
+Vulkan. Allow time for the first TensorRT engine build. Capture disables inference.
 
 In another sourced shell, check both 30 Hz streams with `python3 test/check_live.py` (add `--capture-only` for capture).
 Run `ros2 launch xense_tac_driver visualize.launch.py` for RViz. It uses existing images and isolated TF under `/xense_preview`, without opening devices.
@@ -68,9 +75,18 @@ Without `runtime_dir`, the temporary export is removed before streaming. A stand
 Supply matching lossless `left.bgr` and `right.bgr` separately (840,000 bytes per frame). Replay stamps use ROS time.
 Use the original unloaded reference for each side, omitting its argument if embedded in the runtime.
 
+Replay launch reads the SDK version from the Recorder's adjacent `manifest.json`
+and checks the side, size and SHA-256 before starting either node. For a standalone
+export, supply `runtime_sdk_version:=0.4.1` only after confirming both files came
+from that SDK. An unknown or different version disables TensorRT with a warning.
+Legacy 0.2.0 runtimes can yield incorrect constant forces under TensorRT. For
+historical results, use the matching driver and SDK. When invoking `replay_node`
+directly, verify the archive first and pass its version as a ROS string parameter.
+
 ```bash
 D=/absolute/path/to/session
 ROS_DOMAIN_ID=67 ros2 launch xense_tac_driver replay.launch.py \
+  runtime_sdk_version:=0.4.1 \
   left_frames:="$D/left.bgr" left_runtime:="$D/left/runtime" \
   right_frames:="$D/right.bgr" right_runtime:="$D/right/runtime" \
   left_reference:="$D/ref_left.bgr" right_reference:="$D/ref_right.bgr"

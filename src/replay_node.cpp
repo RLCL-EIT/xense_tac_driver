@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "inference.hpp"
 #include "messages.hpp"
 #include "outputs.hpp"
 
@@ -54,7 +55,16 @@ void replay(rclcpp::Node & node)
   }
   Publishers publishers(node, qos);
 
-  auto solver = xensesdk::Solver::create(runtime);
+  const auto version = node.declare_parameter<std::string>("runtime_sdk_version", "");
+  const bool compatible = version == XENSE_DRIVER_SDK_VERSION;
+  if (!compatible) {
+    RCLCPP_WARN(node.get_logger(),
+      "TensorRT disabled for runtime SDK '%s' (expected %s). Using configured NCNN backend.",
+      version.empty() ? "unknown" : version.c_str(), XENSE_DRIVER_SDK_VERSION);
+  }
+  const bool request_trt = compatible && detail::prefer_tensorrt();
+  auto solver = xensesdk::Solver::create(runtime, request_trt);
+  detail::report_backend(image.header.frame_id, request_trt, solver.accel_info());
   if (!reference.empty()) {
     const auto ref = read_reference(reference);
     solver.calibrateSensor(XenseSolverInput_Rectify,

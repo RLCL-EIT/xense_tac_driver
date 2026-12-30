@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(xense_tac_driver VERSION 0.1.0 LANGUAGES CXX)
 include(GNUInstallDirs)
-find_package(XenseSDK 0.2.0 EXACT CONFIG REQUIRED)
-# SDK 0.2.0 has no ELF SONAME. Avoid embedding its build-time path in DT_NEEDED.
+find_package(XenseSDK 0.4.1 EXACT CONFIG REQUIRED)
+# SDK 0.4.1 has no ELF SONAME. Avoid embedding its build-time path in DT_NEEDED.
 set_property(TARGET XenseSDK::xensesdk PROPERTY IMPORTED_NO_SONAME TRUE)
 
 add_library(xense_tac_driver SHARED src/client.cpp)
@@ -40,6 +40,7 @@ if(XENSE_BUILD_ROS_PUBLISHER)
   add_executable(replay_node src/replay_node.cpp)
   target_link_libraries(replay_node PRIVATE XenseSDK::xensesdk)
   foreach(node IN ITEMS xense_tac_publisher replay_node)
+    target_compile_definitions(${node} PRIVATE XENSE_DRIVER_SDK_VERSION="${XenseSDK_VERSION}")
     target_compile_options(${node} PRIVATE -Wall -Wextra -Wpedantic)
     target_link_libraries(${node} PRIVATE xense_tac_driver)
     ament_target_dependencies(${node} PUBLIC rclcpp geometry_msgs sensor_msgs std_msgs)

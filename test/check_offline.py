@@ -3,10 +3,34 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 from ament_index_python.packages import get_package_prefix
+
+
+def check_replay_manifest(work):
+    from ament_index_python.packages import get_package_share_directory
+    launch = Path(get_package_share_directory('xense_tac_driver')) / 'launch/replay.launch.py'
+    version = runpy.run_path(str(launch))['runtime_version']
+    runtime = work / 'runtime'
+    runtime.write_bytes(b'sample')
+    assert version(runtime, 'left', '') == ''
+    assert version(runtime, 'left', '0.4.1') == '0.4.1'
+    manifest = work / 'manifest.json'
+    meta = dict(side='left', size=6, sha256=hashlib.sha256(b'sample').hexdigest(),
+                sdk_version='0.2.0')
+    manifest.write_text(json.dumps(meta))
+    assert version(runtime, 'left', '') == '0.2.0'
+    for side, declared, data in [('right', '', b'sample'), ('left', '0.4.1', b'sample'),
+                                 ('left', '', b'tamper'), ('left', '', b'')]:
+        runtime.write_bytes(data)
+        try:
+            version(runtime, side, declared)
+        except ValueError:
+            continue
+        raise AssertionError('accepted mismatched replay manifest')
 
 
 def check_publisher(work):
@@ -93,7 +117,7 @@ def check_publisher(work):
                     assert (work / 'archive' / side / 'runtime').read_bytes() == expected
                 assert msg.sha256 == hashlib.sha256(expected).hexdigest()
                 assert msg.side == side and msg.mode == mode
-                assert msg.sdk_version == "0.2.0"
+                assert msg.sdk_version == "0.4.1"
                 assert msg.driver_commit == os.environ.get('DRIVER_COMMIT', 'dev')
                 assert msg.serial == 'TEST_' + side.upper()
                 assert msg.publisher_id not in ids
@@ -118,4 +142,5 @@ def check_publisher(work):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
+        check_replay_manifest(Path(directory).resolve())
         check_publisher(Path(directory).resolve())
