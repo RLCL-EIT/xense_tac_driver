@@ -36,7 +36,6 @@ void copy_tensor(const XenseValueView & value, std::array<float, N> & output)
 inline void copy_outputs(const xensesdk::FrameSet & frame, Sample & sample)
 {
   copy_tensor(frame.get("Force"), sample.force);
-  copy_tensor(frame.get("ForceNorm"), sample.force_norm);
   copy_tensor(frame.get("ForceResultant"), sample.force_resultant);
 }
 }  // namespace xense_tac_driver::detail

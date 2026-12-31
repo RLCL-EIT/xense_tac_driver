@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>xense_tac_driver</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <description>Xense C++ acquisition library with optional ROS 2 publishing and replay.</description>
   <maintainer email="RLCL-EIT@users.noreply.github.com">RLCL-EIT</maintainer>
   <license>Unspecified</license>

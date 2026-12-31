@@ -60,11 +60,21 @@ Prefixes are `/xense/left` and `/xense/right` with frames `left_xense` and `righ
 | `rectify` | sensor_msgs/Image | Both | bgr8, 700 × 400 |
 | `metadata` | std_msgs/String | Both | JSON per accepted frame |
 | `calibration` | [xense_msgs/Calibration](xense_msgs/msg/Calibration.msg) | Both | Once per publisher |
-| `force`, `force_norm` | sensor_msgs/Image | rollout | 32FC3, 35 × 20 |
+| `force` | sensor_msgs/Image | rollout | 32FC3, 35 × 20 |
 | `force_resultant` | geometry_msgs/WrenchStamped | rollout | SDK values 0–2 force, 3–5 torque |
 
-Verify wrench units, axes and moment origin before control. Match image and force stamps exactly to the same side’s `metadata.source_timestamp_ns`.
+Match image and force stamps exactly to the same side’s `metadata.source_timestamp_ns`.
 Each process generates a new `publisher_id`. Its zero-based `sequence` advances after deduplication and cannot detect upstream losses.
+
+## G1-WS force outputs
+
+Xense now maintains its [SDK documentation](https://docs.xenserobotics.com/docs/latest/sdk/) instead of Read the Docs. The vendor confirmed **N** for force and **N·mm** for torque. Both live and replay preserve these units. Multiply torque by 0.001 for ROS consumers expecting N·m.
+
+- `Force` estimates 35 × 20 force vectors from displacement relative to the initial grid in the sensor frame. X and Y are tangential, and pressing inward gives negative Z.
+- On these flat fingertips, `ForceNorm` equals `[0, 0, Fz]` at each point. The driver skips this redundant SDK output and no longer publishes `force_norm`. Xense also offers curved sensors where this simplification may fail.
+- `ForceResultant` gives `[Fx, Fy, Fz, Tx, Ty, Tz]`. Forces sum across the grid. Moments use the initial grid positions relative to their center.
+
+On 2026-12-31, all 2,100 frames from two G1-WS fingertips during a press and slide test matched the normal-field identity exactly. Offline replay of selected frames with C++ SDK 0.4.1 matched the initial-grid moment calculation within 0.00001 N·mm.
 
 ## G1-WS force ranges
 
@@ -87,7 +97,7 @@ Xense notes that broad, flat contact may produce too little visible deformation 
 
 ### Robotiq 2F-85 bench test (2026-12-31)
 
-At 0.08 m/s, we recorded one grasp per setting shown below. Each pair gives the left / right mean magnitude of the zero-corrected three-axis signal over the last 1 s of a 2 s hold or the last 3 s of a 5 s hold.
+At 0.08 m/s, we recorded one grasp per setting shown below. Each pair gives the left / right mean magnitude of the zero-corrected three-axis force (N) over the last 1 s of a 2 s hold or the last 3 s of a 5 s hold.
 
 | Contact (hold) | 10 N command | 20 N command | 40 N command |
 |---|---:|---:|---:|
@@ -97,7 +107,7 @@ At 0.08 m/s, we recorded one grasp per setting shown below. Each pair gives the 
 
 - Xense readings did not consistently increase with the Robotiq force command.
 - Material, contact area and silicone deformation can affect the response.
-- Actual grip force and Xense output units remain unverified. Do not use these readings for force calibration.
+- Actual grip force was not independently measured. Do not use these readings for force calibration.
 
 ## Calibration and replay
 
@@ -134,6 +144,7 @@ cmake --build build/native
 cmake --install build/native --prefix "$PWD/build/prefix"
 ```
 
+Rebuild standalone clients against driver 0.2.0 (ABI 1) after removal of `Sample::force_norm`.
 Use `find_package(xense_tac_driver CONFIG REQUIRED)` and link
 `xense_tac_driver::driver`. Create one [client](include/xense_tac_driver/client.hpp)
 per finger, call `calibrate()` while unloaded and process samples when

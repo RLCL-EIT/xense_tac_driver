@@ -76,7 +76,7 @@ void replay(rclcpp::Node & node)
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (rclcpp::ok() && !publishers.connected()) {
       if (std::chrono::steady_clock::now() >= deadline) {
-        throw std::runtime_error("timed out waiting for all four subscribers");
+        throw std::runtime_error("timed out waiting for all three subscribers");
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -89,7 +89,7 @@ void replay(rclcpp::Node & node)
     }
     image.header.stamp = node.now();
     auto outputs = solver.selectSensorInfo(
-      {"Force", "ForceNorm", "ForceResultant"}, XenseSolverInput_Rectify,
+      {"Force", "ForceResultant"}, XenseSolverInput_Rectify,
       xensesdk::image_view(image.data.data(), width, height));
     detail::copy_outputs(outputs, sample);
     publishers.publish(image, sample);

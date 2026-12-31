@@ -5,7 +5,7 @@ from geometry_msgs.msg import WrenchStamped
 from sensor_msgs.msg import Image
 
 SIDES = ('left', 'right')
-TOPICS = ('rectify', 'force', 'force_norm', 'force_resultant')
+TOPICS = ('rectify', 'force', 'force_resultant')
 
 
 def message_type(topic):

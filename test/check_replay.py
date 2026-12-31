@@ -32,17 +32,17 @@ def main():
             if topic == 'force_resultant':
                 expected = tensors[side][i, -6:]
             else:
-                start = 0 if topic == 'force' else 2100
-                expected = tensors[side][i, start:start + 2100]
+                expected = tensors[side][i, :2100]
             np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-6)
         history.append(stamp)
 
     for side in SIDES:
         frames[side] = np.memmap(args.directory / f'{side}.bgr', dtype='u1',
                                  mode='r').reshape(-1, 840000)
+        # Older fixtures include a 2100-value normal field before the wrench.
         tensors[side] = np.memmap(args.directory / f'{side}.bin', dtype='<f4',
-                                  mode='r').reshape(-1, 4206)
-        assert len(frames[side]) == len(tensors[side])
+                                  mode='r').reshape(len(frames[side]), -1)
+        assert tensors[side].shape[1] in (2106, 4206)
         for topic in TOPICS:
             stamps[side, topic] = []
             kind = message_type(topic)
@@ -58,7 +58,7 @@ def main():
     for side in frames:
         for topic in TOPICS:
             assert stamps[side, topic] == stamps[side, 'rectify']
-        print(f'{side}: {len(frames[side])} frames, four matching streams')
+        print(f'{side}: {len(frames[side])} frames, three matching streams')
     node.destroy_node()
     rclpy.shutdown()
 

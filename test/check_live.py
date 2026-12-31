@@ -63,6 +63,7 @@ def main():
                 break
 
     for side in SIDES:
+        assert not node.count_publishers(f'/xense/{side}/force_norm')
         streams = [[t for t in stamps[side, key] if start <= t <= end] for key in topics]
         times = streams[0]
         assert times and all(v == times for v in streams), (side, list(map(len, streams)))

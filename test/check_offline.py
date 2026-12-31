@@ -128,7 +128,8 @@ def check_publisher(work):
                 assert len(matched) >= 20
                 assert all(frames[side][row['source_timestamp_ns']] == row['sequence'] % 256
                            for row in matched)
-                for topic in ('force', 'force_norm', 'force_resultant'):
+                assert not node.count_publishers(f'/xense/{side}/force_norm')
+                for topic in ('force', 'force_resultant'):
                     assert bool(node.count_publishers(f'/xense/{side}/{topic}')) == (mode == 'rollout')
                 print(mode, side, size, len(rows), 'calibration matched before and after publish')
         finally:

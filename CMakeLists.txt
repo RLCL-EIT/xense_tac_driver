@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(xense_tac_driver VERSION 0.1.0 LANGUAGES CXX)
+project(xense_tac_driver VERSION 0.2.0 LANGUAGES CXX)
 include(GNUInstallDirs)
 find_package(XenseSDK 0.4.1 EXACT CONFIG REQUIRED)
 # SDK 0.4.1 has no ELF SONAME. Avoid embedding its build-time path in DT_NEEDED.
@@ -14,7 +14,7 @@ target_include_directories(xense_tac_driver PUBLIC
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(xense_tac_driver PRIVATE XenseSDK::xensesdk)
 set_target_properties(xense_tac_driver PROPERTIES
-  VERSION ${PROJECT_VERSION} SOVERSION 0 EXPORT_NAME driver INSTALL_RPATH_USE_LINK_PATH TRUE)
+  VERSION ${PROJECT_VERSION} SOVERSION 1 EXPORT_NAME driver INSTALL_RPATH_USE_LINK_PATH TRUE)
 install(TARGETS xense_tac_driver EXPORT export_driver LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(DIRECTORY include/ DESTINATION include)
 

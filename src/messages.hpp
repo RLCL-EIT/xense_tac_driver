@@ -45,7 +45,7 @@ inline Image field(const Field & value)
 
 inline Wrench resultant(const std::array<float, 6> & data)
 {
-  // Provisional ordering. Physical units and axes need hardware validation.
+  // Preserve SDK units (N, N·mm). Convert torque to N·m before SI use.
   Wrench msg;
   msg.wrench.force.x = data[0];
   msg.wrench.force.y = data[1];
@@ -64,7 +64,6 @@ public:
   {
     if (!capture_only) {
       force_pub = node.create_publisher<Image>("force", qos);
-      norm_pub = node.create_publisher<Image>("force_norm", qos);
       wrench_pub = node.create_publisher<Wrench>("force_resultant", qos);
     }
   }
@@ -73,7 +72,7 @@ public:
   {
     return rectify_pub->get_subscription_count() &&
            (!force_pub || (force_pub->get_subscription_count() &&
-           norm_pub->get_subscription_count() && wrench_pub->get_subscription_count()));
+           wrench_pub->get_subscription_count()));
   }
 
   void publish(const Image & image, const Sample & outputs) const
@@ -83,17 +82,15 @@ public:
       return;
     }
     auto force = field(outputs.force);
-    auto norm = field(outputs.force_norm);
     auto wrench = resultant(outputs.force_resultant);
-    force.header = norm.header = wrench.header = image.header;
+    force.header = wrench.header = image.header;
     rectify_pub->publish(image);
     force_pub->publish(force);
-    norm_pub->publish(norm);
     wrench_pub->publish(wrench);
   }
 
 private:
-  rclcpp::Publisher<Image>::SharedPtr rectify_pub, force_pub, norm_pub;
+  rclcpp::Publisher<Image>::SharedPtr rectify_pub, force_pub;
   rclcpp::Publisher<Wrench>::SharedPtr wrench_pub;
 };
 }  // namespace xense_tac_driver

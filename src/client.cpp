@@ -88,7 +88,7 @@ bool Client::read(Sample & sample)
     throw std::logic_error("calibrate the unloaded fingertip before reading");
   }
   static const std::vector<std::string> keys{
-    "TimeStamp", "Rectify", "Force", "ForceNorm", "ForceResultant"};
+    "TimeStamp", "Rectify", "Force", "ForceResultant"};
   static const std::vector<std::string> image_keys{"TimeStamp", "Rectify"};
   auto frame = impl_->sensor.selectSensorInfo(impl_->capture_only ? image_keys : keys);
   const double stamp = xensesdk::f64_value(frame.get("TimeStamp"));

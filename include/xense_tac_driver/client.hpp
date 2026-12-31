@@ -17,7 +17,7 @@ struct Sample
 {
   std::int64_t timestamp_ns = 0;
   std::vector<std::uint8_t> rectify;  // BGR8, height x width
-  Field force{}, force_norm{};
+  Field force{};
   std::array<float, 6> force_resultant{};
 };
 

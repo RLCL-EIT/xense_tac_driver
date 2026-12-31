@@ -36,8 +36,8 @@ int main(int argc, char ** argv) try
       continue;
     }
     if (sample.timestamp_ns <= previous || sample.rectify.size() != 700 * 400 * 3 ||
-        sample.rectify == last || sample.force.size() != 2100 || sample.force_norm.size() != 2100 ||
-        sample.force_resultant.size() != 6 || !finite(sample.force) || !finite(sample.force_norm) ||
+        sample.rectify == last || sample.force.size() != 2100 ||
+        sample.force_resultant.size() != 6 || !finite(sample.force) ||
         !finite(sample.force_resultant)) {
       throw std::runtime_error("invalid or repeated sample");
     }
