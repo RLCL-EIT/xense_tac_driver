@@ -71,6 +71,8 @@ Each process generates a new `publisher_id`. Its zero-based `sequence` advances 
 Xense recommends staying within each fingertip’s measurement range of **25 N normal** and **15 N tangential**.
 The brief 40 N indenter test establishes no continuous load rating. The contact examples below are not Robotiq force settings.
 
+Xense notes that broad, flat contact may produce too little visible deformation in the silicone for the sensor to estimate grip force reliably.
+
 <details>
 <summary>厂家回复原文与接触示意图（2026-12-31 归档）</summary>
 
