@@ -66,6 +66,23 @@ Prefixes are `/xense/left` and `/xense/right` with frames `left_xense` and `righ
 Verify wrench units, axes and moment origin before control. Match image and force stamps exactly to the same side’s `metadata.source_timestamp_ns`.
 Each process generates a new `publisher_id`. Its zero-based `sequence` advances after deduplication and cannot detect upstream losses.
 
+## G1-WS force ranges
+
+Xense recommends staying within each fingertip’s measurement range of **25 N normal** and **15 N tangential**.
+The brief 40 N indenter test establishes no continuous load rating. The contact examples below are not Robotiq force settings.
+
+<details>
+<summary>厂家回复原文与接触示意图（2026-12-31 归档）</summary>
+
+1. 25N
+2. 15N
+3. 按量程来最好，我们测试过用压头瞬时40N按压，没什么问题
+4. 按量程来
+
+![厂家图示：钝体 40N+，小物件 20N，尖角 10N](docs/g1-ws-contact.png)
+
+</details>
+
 ## Calibration and replay
 
 Subscribe to calibration with reliable, transient-local QoS (depth 1) while the publisher is alive.
