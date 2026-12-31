@@ -85,6 +85,20 @@ Xense notes that broad, flat contact may produce too little visible deformation 
 
 </details>
 
+### Robotiq 2F-85 bench test (2026-12-31)
+
+At 0.08 m/s, we recorded one grasp per setting shown below. Each pair gives the left / right mean magnitude of the zero-corrected three-axis signal over the last 1 s of a 2 s hold or the last 3 s of a 5 s hold.
+
+| Contact (hold) | 10 N command | 20 N command | 40 N command |
+|---|---:|---:|---:|
+| Fingertip to fingertip (2 s) | 0.07 / 0.12 | 0.46 / 0.29 | 0.42 / 0.69 |
+| Foam (2 s) | 1.19 / 0.22 | 5.43 / 2.73 | 0.01 / 0.00 |
+| 3D-printed part (5 s) | 14.99 / 15.44 | 14.56 / 16.48 | 14.44 / 20.36 |
+
+- Xense readings did not consistently increase with the Robotiq force command.
+- Material, contact area and silicone deformation can affect the response.
+- Actual grip force and Xense output units remain unverified. Do not use these readings for force calibration.
+
 ## Calibration and replay
 
 Subscribe to calibration with reliable, transient-local QoS (depth 1) while the publisher is alive.
